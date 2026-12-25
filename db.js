@@ -1,15 +1,22 @@
-import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
 import { initial } from "./seed";
-const remote = process.env.DATABASE_URL;
+const remote = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+export const previewOnly = Boolean(process.env.VERCEL && !remote);
 const pool = remote
   ? (globalThis.mkPool ??= new pg.Pool({ connectionString: remote, max: 3 }))
   : null;
-const db = remote ? null : new DatabaseSync(process.env.MK_DB || "mk.sqlite");
+// Vercel functions have no durable writable local filesystem.
+const db =
+  remote || previewOnly
+    ? null
+    : new (process.getBuiltinModule("node:sqlite").DatabaseSync)(
+        process.env.MK_DB || "mk.sqlite",
+      );
 db?.exec(
   "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS records(k TEXT PRIMARY KEY,v TEXT)",
 );
 export async function get(k) {
+  if (previewOnly) return null;
   if (pool)
     return (
       (await pool.query("select v from mk.records where k=$1", [k])).rows[0]
@@ -43,17 +50,33 @@ export async function all(prefix) {
 }
 export const config = async () => (await get("config")) || initial;
 export async function catalog() {
-  let { promos, ...c } = await config();
+  let values;
+  try {
+    values = await config();
+  } catch (err) {
+    if (!process.env.VERCEL) throw err;
+    console.error("Catalogue PostgreSQL indisponible", err.code);
+    return {
+      ...initial,
+      promos: {},
+      previewOnly: true,
+      card: false,
+      slots: [],
+    };
+  }
+  let { promos, ...c } = values;
   return {
     ...c,
+    previewOnly,
     card:
+      !previewOnly &&
       !!(
         process.env.STRIPE_SECRET_KEY &&
         process.env.SITE_URL &&
         process.env.STRIPE_WEBHOOK_SECRET
       ) &&
       (!c.demo || process.env.STRIPE_SECRET_KEY.startsWith("sk_test_")),
-    slots: slots(c),
+    slots: previewOnly ? [] : slots(c),
   };
 }
 export function slots(c) {

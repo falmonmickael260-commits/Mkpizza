@@ -1,4 +1,4 @@
-import { get, save, all, config, slots } from "../../db";
+import { get, save, all, config, slots, previewOnly } from "../../db";
 import { quote, check } from "../../price";
 import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
 import Stripe from "stripe";
@@ -12,6 +12,10 @@ export default async function handler(req, res) {
       req.method === "POST" &&
         req.headers["content-type"] === "application/json",
     );
+    if (previewOnly && req.body?.action !== "quote")
+      return res
+        .status(503)
+        .json({ error: "Service temporairement indisponible." });
     const b = req.body,
       { action, id } = b,
       c = await config(),
@@ -217,12 +221,10 @@ export default async function handler(req, res) {
       messages: await all("msg:"),
     });
   } catch (e) {
-    res
-      .status(400)
-      .json({
-        error: e.type
-          ? "Service de paiement indisponible"
-          : e.publicMessage || "Requête impossible",
-      });
+    res.status(400).json({
+      error: e.type
+        ? "Service de paiement indisponible"
+        : e.publicMessage || "Requête impossible",
+    });
   }
 }

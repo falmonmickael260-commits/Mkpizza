@@ -449,7 +449,13 @@ export default function Site({ path, title, c, id, filter }) {
         </div>
       )}
       {path === "admin" ? (
-        <Admin />
+        c.previewOnly ? (
+          <main className="pad">
+            Renseignez DATABASE_URL dans Vercel pour activer la gestion.
+          </main>
+        ) : (
+          <Admin />
+        )
       ) : (
         <>
           <header className={home ? "over" : ""}>
@@ -608,7 +614,15 @@ export default function Site({ path, title, c, id, filter }) {
                 <h1>{title}</h1>
                 {["carte", "commander", "offres"].includes(path) && (
                   <>
-                    {path === "commander" && modes}
+                    {path === "commander" &&
+                      (c.previewOnly ? (
+                        <p className="notice">
+                          Vous pouvez préparer votre panier. La prise de
+                          commandes est temporairement indisponible.
+                        </p>
+                      ) : (
+                        modes
+                      ))}
                     {path !== "offres" && (
                       <div className="tabs">
                         {cats.map((x, j) => (
@@ -632,15 +646,28 @@ export default function Site({ path, title, c, id, filter }) {
                 {path === "panier" && (
                   <div className="split">
                     <div>{basket}</div>
-                    {count > 0 && !lines.some((x) => x.invalid) && (
-                      <Checkout {...{ cart, c, modes, delivery }} />
-                    )}
+                    {count > 0 &&
+                      !lines.some((x) => x.invalid) &&
+                      (c.previewOnly ? (
+                        <p className="notice">
+                          Les commandes en ligne sont temporairement
+                          indisponibles. Votre panier reste enregistré sur cet
+                          appareil.
+                        </p>
+                      ) : (
+                        <Checkout {...{ cart, c, modes, delivery }} />
+                      ))}
                   </div>
                 )}
                 {["confirmation", "suivi-commande"].includes(path) && (
                   <Track {...{ id, path, update }} />
                 )}
-                {path === "contact" && <Contact />}
+                {path === "contact" &&
+                  (c.previewOnly ? (
+                    <p>La messagerie est temporairement indisponible.</p>
+                  ) : (
+                    <Contact />
+                  ))}
                 {path === "a-propos" && (
                   <div className="split">
                     <img src="/dough.webp" alt="Pâte à pizza farinée" />
